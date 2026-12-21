@@ -150,7 +150,7 @@ static PyObject *Rijndael_DecryptBlock(RijndaelObject *self, PyObject *args)
     }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the encryption");
+        PyErr_SetString(PyExc_ValueError, "unknown error occured during the decryption");
     }
 
     PyMem_Free(out);
@@ -262,6 +262,23 @@ static PyTypeObject RijndaelType = {
     0,                                                                /* tp_alloc */
     PyType_GenericNew,                                                /* tp_new */
 };
+
+static PyObject *encrypt_string(PyObject *self, PyObject *args)
+{
+    char *input;
+    Py_ssize_t input_size;
+    char *key;
+    Py_ssize_t key_size;
+    char *iv;
+    Py_ssize_t iv_size;
+    if (!PyArg_ParseTuple(args, "s#s#s#", &input, &input_size, &key, &key_size, &iv, &iv_size))
+        return NULL;
+    const std::string Input = std::string(input, input_size);
+    const std::string Key = std::string(key, key_size);
+    const std::string IV = std::string(iv, iv_size);
+    std::string ret = encrypt_string(Input, Key, IV);
+    return PyBytes_FromStringAndSize(ret.c_str(), ret.length());
+}
 
 static PyObject *decrypt_string(PyObject *self, PyObject *args)
 {
@@ -410,6 +427,10 @@ static PyObject *encrypt(PyObject *self, PyObject *args)
 
 // Exported methods are collected in a table
 static struct PyMethodDef method_table[] = {
+    {"encrypt_string",
+     (PyCFunction)encrypt_string,
+     METH_VARARGS,
+     ""},
     {"decrypt_string",
      (PyCFunction)decrypt_string,
      METH_VARARGS,

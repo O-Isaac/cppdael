@@ -1291,10 +1291,10 @@ void CRijndael::DecryptBlock(char const* in, char* result)
 void CRijndael::Encrypt(char const* in, char* result, size_t n, int iMode)
 {
 	if (false == m_bKeyInit)
-		return;
+		throw std::runtime_error(sm_szErrorMsg1);
 	//n should be > 0 and multiple of m_blockSize
 	if (0 == n || n%m_blockSize != 0)
-		return;
+		throw std::runtime_error(sm_szErrorMsg2);
 	int i;
 	char const* pin;
 	char* presult;
@@ -1376,6 +1376,32 @@ void CRijndael::Decrypt(char const* in, char* result, size_t n, int iMode)
 }
 
 #define ZeroArray(s) memset(s,0,sizeof(s))
+std::string encrypt_string(const std::string &Input, const std::string &K, const std::string &IV) {
+
+	if (!Input.size() || !IV.size() || !K.size())return "";
+
+	char Key[32];
+	char Iv[32];
+	ZeroArray(Key);
+	ZeroArray(Iv);
+
+	memcpy(Key, &K[0], (32 <= K.size()) ? 32 : K.size());
+	memcpy(Iv, &IV[0], (32 <= IV.size()) ? 32 : IV.size());
+
+	std::string rString(Input.size(), '\0');
+
+	try {
+		CRijndael rj;
+		rj.MakeKey(Key, Iv, 32, 32);
+		rj.Encrypt((char*)&Input[0], (char*)&rString[0], Input.size());
+	}
+	catch(...){
+		return "";
+	}
+
+	return rString;
+}
+
 std::string decrypt_string(const std::string &Input, const std::string &K, const std::string &IV) {
 
 	if (!Input.size() || !IV.size() || !K.size())return "";

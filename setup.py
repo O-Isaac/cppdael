@@ -12,20 +12,21 @@ if platform.machine() == "aarch64":
     extra_compile_args.append("-fsigned-char")
 
 setup(
-    name="cppdael",
-    description="A wrapper for Rijndael",
+    name="cppdael_ng",
+    description="Fast C++ Rijndael encryption and decryption for Python",
     author="tsunyoku",
-    version="0.0.1",
-    keywords=["python", "cpython", "rijndael", "aes", "encryption"],
+    maintainer="O-Isaac",
+    version="0.1.0",
+    keywords=["python", "cpython", "rijndael", "aes", "encryption", "decryption"],
     classifiers=[
-        "License :: OSI Approved :: MIT License",
+        "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
         "Operating System :: OS Independent",
         "Intended Audience :: Developers",
         "Programming Language :: Python",
         "Programming Language :: Python :: 3",
     ],
-    url="https://github.com/tsunyoku/cppdael",
-    download_url="https://github.com/tsunyoku/cppdael/tarball/master",
+    url="https://github.com/O-Isaac/cppdael",
+    download_url="https://github.com/O-Isaac/cppdael/tarball/main",
     long_description=long_description,
     long_description_content_type="text/markdown",
     packages=find_packages(exclude=["*.github*"]),

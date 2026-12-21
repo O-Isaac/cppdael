@@ -1,7 +1,7 @@
 from base64 import b64decode
 from py3rijndael import RijndaelCbc, ZeroPadding
 
-from cppdael import encrypt, decrypt, decrypt_string, Rijndael, MODE_CBC
+from cppdael import encrypt, decrypt, encrypt_string, decrypt_string, Rijndael, MODE_CBC
 import timeit
 
 RUN_COUNT = 1000  # how many times it should run the func to get an accurate average
@@ -30,9 +30,33 @@ def decrypt_py():
     aes = RijndaelCbc(key=key, iv=iv, padding=ZeroPadding(32), block_size=32)
     return aes.decrypt(cipher)
 
+
+def encrypt_cpp_string():
+    return encrypt_string(decrypted_value, key, iv)
+
+
+def encrypt_cpp_bytes():
+    return encrypt(MODE_CBC, 32, key.encode(), iv, decrypted_value, 32)
+
+
+def encrypt_cpp_cls():
+    return Rijndael(MODE_CBC, 32, key.encode(), iv).encrypt(decrypted_value)
+
+
 # generate tests for pytest
+def _make_test(func, expected):
+    def test():
+        assert func() == expected
+
+    test.__name__ = f"test_{func.__name__}"
+    return test
+
+
 for func in [decrypt_cpp_string, decrypt_cpp_bytes, decrypt_cpp_cls, decrypt_py]:
-    exec(f"def test_{func.__name__}():\n    assert func() == decrypted_value")
+    globals()[f"test_{func.__name__}"] = _make_test(func, decrypted_value)
+
+for func in [encrypt_cpp_string, encrypt_cpp_bytes, encrypt_cpp_cls]:
+    globals()[f"test_{func.__name__}"] = _make_test(func, cipher)
 
 if __name__ == "__main__":
     tests = []
@@ -41,6 +65,17 @@ if __name__ == "__main__":
         fname = func.__name__
         try:
             assert decrypted_value == func()
+        except:
+            print(f"{fname} failed to produce a correct result")
+
+        total = timeit.timeit(func, number=RUN_COUNT)
+        avg = total * 1000 / RUN_COUNT
+        print(f"Time taken to run {fname}: {avg:.2f}ms")
+
+    for func in [encrypt_cpp_string, encrypt_cpp_bytes, encrypt_cpp_cls]:
+        fname = func.__name__
+        try:
+            assert cipher == func()
         except:
             print(f"{fname} failed to produce a correct result")
 

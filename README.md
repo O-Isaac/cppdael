@@ -1,21 +1,142 @@
-# C++-dael
+# cppdael_ng
 
-A pybind11 wrapper for Rijndael decryption.
+A fast C++ Rijndael (AES) encryption and decryption library for Python.
 
-## What?
+`cppdael_ng` is a maintained fork of the original
+[cppdael](https://github.com/tsunyoku/cppdael) project. It provides a native
+CPython extension with both encryption and decryption support, so it can be
+used to process data at C++ speed without a Python-only crypto bottleneck.
 
-As most people know, Python is considerably slower in it's operations compared to other languages, and some things are time critical. We have the ability to run C++ code in Python with the use of libraries such as pybind11 (what this project uses) to utilise C++'s speed at a cost of well- writing bindings. This package is a ready to use module to decrypt Rijndael ciphers in Python with C++ speed.
+## Credits
 
-## Compiling
+`cppdael_ng` builds on the work of the original `cppdael` authors and
+contributors:
 
-First make a folder called `build` in the main directory. Go into that directory and run `cmake ..` (you may need to install it first). Once it finishes, run `make`. This will generate a .so file which is our python module. You can move this so file to wherever you would like to use cppdael and import it using `import cppdael`.
+- **[tsunyoku](https://github.com/tsunyoku)** — original author of `cppdael`
+  and its Rijndael Python bindings.
+- **[squaresmile](https://github.com/squaresmile)** — contributions to the
+  project, including packaging improvements, cross-platform builds, and type
+  stubs.
 
-Soon, I will upload the bindings onto pypi so it can be installed as a package.
+Thank you to both for making this project possible. `cppdael_ng` is maintained
+by [O-Isaac](https://github.com/O-Isaac).
+
+## Features
+
+- Encrypt and decrypt data with Rijndael from Python.
+- Supports **ECB**, **CBC**, and **CFB** modes.
+- Supports 16, 24, and 32-byte block sizes.
+- Supports 128, 192, and 256-bit keys.
+- High-level string helpers (`encrypt_string` / `decrypt_string`) and a
+  lower-level `Rijndael` API.
+- Native C++ implementation for low overhead and high throughput.
+- Type hints included via `py.typed`.
+
+## Installation
+
+### From source
+
+Building requires a C++ compiler and Python 3.6 or newer.
+
+```bash
+git clone https://github.com/O-Isaac/cppdael.git
+cd cppdael
+python -m pip install .
+```
+
+The package distribution is named `cppdael_ng`, while the Python module keeps
+the import name `cppdael` for compatibility:
+
+```python
+import cppdael
+```
+
+### Building with CMake
+
+The repository also includes a CMake build using pybind11:
+
+```bash
+git submodule update --init
+cmake -S . -B build
+cmake --build build
+```
 
 ## Usage
 
-Currently, this only has decryption capabilities, as I made this largely with osu! servers in mind. To decrypt something you must call the `decrypt` function which takes the args `buffer: str, key: str, iv: str`. It will return the decoded buffer in the form of a string.
+### High-level string helpers
+
+`encrypt_string` and `decrypt_string` use 256-bit Rijndael in CBC mode with a
+32-byte block size. Input data must be a multiple of 32 bytes.
+
+```python
+from cppdael import encrypt_string, decrypt_string
+
+key = "osu!-scoreburgr---------20211103"
+iv = b"0123456789abcdef0123456789abcdef"
+plain_text = b"0123456789abcdef0123456789abcdef"
+
+cipher_text = encrypt_string(plain_text, key, iv)
+recovered = decrypt_string(cipher_text, key, iv)
+
+assert recovered == plain_text
+```
+
+Both helpers accept `str` or `bytes` values for the data, key, and IV.
+
+### Low-level API
+
+Use `encrypt` and `decrypt` directly when you need control over the mode,
+block size, or key size:
+
+```python
+from cppdael import MODE_CBC, decrypt, encrypt
+
+key = b"osu!-scoreburgr---------20211103"
+iv = b"0123456789abcdef0123456789abcdef"
+plain_text = b"0123456789abcdef0123456789abcdef"
+
+cipher_text = encrypt(MODE_CBC, 32, key, iv, plain_text, 32)
+recovered = decrypt(MODE_CBC, 32, key, iv, cipher_text, 32)
+
+assert recovered == plain_text
+```
+
+Modes are exposed as constants:
+
+| Constant    | Value | Mode |
+| ----------- | ----- | ---- |
+| `MODE_ECB`  | `0`   | ECB  |
+| `MODE_CBC`  | `1`   | CBC  |
+| `MODE_CFB`  | `2`   | CFB  |
+
+The `Rijndael` class is also available for repeated operations:
+
+```python
+from cppdael import MODE_CBC, Rijndael
+
+key = b"osu!-scoreburgr---------20211103"
+iv = b"0123456789abcdef0123456789abcdef"
+plain_text = b"0123456789abcdef0123456789abcdef"
+
+cipher_text = Rijndael(MODE_CBC, 32, key, iv).encrypt(plain_text)
+recovered = Rijndael(MODE_CBC, 32, key, iv).decrypt(cipher_text)
+
+assert recovered == plain_text
+```
 
 ## Testing
 
-There is both a c++ and python example of using these bindings and example.py will also give you the speed differences between python and the bindings. From my testing the python version will average at around 90ms while the c++ bindings will average at 1-2ms.
+Install the test dependencies and run pytest:
+
+```bash
+python -m pip install pytest pycryptodome py3rijndael
+pytest ./tests/example.py
+```
+
+The tests verify encryption and decryption against `py3rijndael` and also
+include timing comparisons between the C++ bindings and the pure-Python
+implementation.
+
+## License
+
+Licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
