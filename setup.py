@@ -16,7 +16,7 @@ setup(
     description="Fast C++ Rijndael encryption and decryption for Python",
     author="tsunyoku",
     maintainer="O-Isaac",
-    version="0.2.0",
+    version="0.2.2",
     keywords=["python", "cpython", "rijndael", "aes", "encryption", "decryption"],
     classifiers=[
         "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
