@@ -7,7 +7,23 @@ typedef struct
     PyObject_HEAD
         CRijndael rj;
     uint8_t mode;
+    int block_size;
 } RijndaelObject;
+
+static int
+validate_key_size(Py_ssize_t key_size, int hard_key_size)
+{
+    if (hard_key_size != 16 && hard_key_size != 24 && hard_key_size != 32)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "invalid key size: got %zd bytes (normalized to %d); expected 16, 24 or 32 bytes",
+            key_size,
+            hard_key_size);
+        return -1;
+    }
+    return 0;
+}
 
 static int
 Rijndael_init(RijndaelObject *self, PyObject *args, PyObject *kwds)
@@ -46,6 +62,8 @@ Rijndael_init(RijndaelObject *self, PyObject *args, PyObject *kwds)
     {
         hard_key_size = 32;
     }
+    if (validate_key_size(key_size, hard_key_size) < 0)
+        return -1;
 
     // set key and iv
     char Key[32] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -56,6 +74,7 @@ Rijndael_init(RijndaelObject *self, PyObject *args, PyObject *kwds)
 
     // make key
     self->rj.MakeKey(Key, IV, hard_key_size, block_size);
+    self->block_size = block_size;
     return 0;
 }
 
@@ -118,6 +137,16 @@ static PyObject *Rijndael_EncryptBlock(RijndaelObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "y#", &in, &in_size))
         return NULL;
+    if (self->block_size == 0)
+    {
+        PyErr_SetString(PyExc_ValueError, "Rijndael instance is not initialized");
+        return NULL;
+    }
+    if (in_size != self->block_size)
+    {
+        PyErr_Format(PyExc_ValueError, "encrypt_block expects exactly %d bytes, got %zd", self->block_size, in_size);
+        return NULL;
+    }
     char *out = (char *)PyMem_Malloc(in_size);
     PyObject *ret = NULL;
     try
@@ -125,9 +154,13 @@ static PyObject *Rijndael_EncryptBlock(RijndaelObject *self, PyObject *args)
         self->rj.EncryptBlock(in, out);
         ret = Py_BuildValue("y#", out, in_size);
     }
+    catch (const std::exception &e)
+    {
+        PyErr_Format(PyExc_ValueError, "encrypt_block failed: %s (input length=%zd, block size=%d)", e.what(), in_size, self->block_size);
+    }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the encryption");
+        PyErr_SetString(PyExc_ValueError, "encrypt_block failed: unknown C++ exception");
     }
 
     PyMem_Free(out);
@@ -141,6 +174,16 @@ static PyObject *Rijndael_DecryptBlock(RijndaelObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "y#", &in, &in_size))
         return NULL;
+    if (self->block_size == 0)
+    {
+        PyErr_SetString(PyExc_ValueError, "Rijndael instance is not initialized");
+        return NULL;
+    }
+    if (in_size != self->block_size)
+    {
+        PyErr_Format(PyExc_ValueError, "decrypt_block expects exactly %d bytes, got %zd", self->block_size, in_size);
+        return NULL;
+    }
     char *out = (char *)PyMem_Malloc(in_size);
     PyObject *ret = NULL;
     try
@@ -148,9 +191,13 @@ static PyObject *Rijndael_DecryptBlock(RijndaelObject *self, PyObject *args)
         self->rj.DecryptBlock(in, out);
         ret = Py_BuildValue("y#", out, in_size);
     }
+    catch (const std::exception &e)
+    {
+        PyErr_Format(PyExc_ValueError, "decrypt_block failed: %s (input length=%zd, block size=%d)", e.what(), in_size, self->block_size);
+    }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the decryption");
+        PyErr_SetString(PyExc_ValueError, "decrypt_block failed: unknown C++ exception");
     }
 
     PyMem_Free(out);
@@ -164,6 +211,20 @@ static PyObject *Rijndael_Encrypt(RijndaelObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "y#", &in, &in_size))
         return NULL;
+    if (self->block_size == 0)
+    {
+        PyErr_SetString(PyExc_ValueError, "Rijndael instance is not initialized");
+        return NULL;
+    }
+    if (in_size == 0 || in_size % self->block_size != 0)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "encrypt input length must be a non-zero multiple of block size %d, got %zd",
+            self->block_size,
+            in_size);
+        return NULL;
+    }
 
     char *out = (char *)PyMem_Malloc(in_size);
     PyObject *ret = NULL;
@@ -172,9 +233,19 @@ static PyObject *Rijndael_Encrypt(RijndaelObject *self, PyObject *args)
         self->rj.Encrypt(in, out, in_size, self->mode);
         ret = Py_BuildValue("y#", out, in_size);
     }
+    catch (const std::exception &e)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "encrypt failed: %s (input length=%zd, block size=%d, mode=%d)",
+            e.what(),
+            in_size,
+            self->block_size,
+            self->mode);
+    }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the encryption");
+        PyErr_SetString(PyExc_ValueError, "encrypt failed: unknown C++ exception");
     }
 
     PyMem_Free(out);
@@ -188,6 +259,20 @@ static PyObject *Rijndael_Decrypt(RijndaelObject *self, PyObject *args)
 
     if (!PyArg_ParseTuple(args, "y#", &in, &in_size))
         return NULL;
+    if (self->block_size == 0)
+    {
+        PyErr_SetString(PyExc_ValueError, "Rijndael instance is not initialized");
+        return NULL;
+    }
+    if (in_size == 0 || in_size % self->block_size != 0)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "decrypt input length must be a non-zero multiple of block size %d, got %zd",
+            self->block_size,
+            in_size);
+        return NULL;
+    }
 
     char *out = (char *)PyMem_Malloc(in_size);
     PyObject *ret = NULL;
@@ -196,9 +281,19 @@ static PyObject *Rijndael_Decrypt(RijndaelObject *self, PyObject *args)
         self->rj.Decrypt(in, out, in_size, self->mode);
         ret = Py_BuildValue("y#", out, in_size);
     }
+    catch (const std::exception &e)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "decrypt failed: %s (input length=%zd, block size=%d, mode=%d)",
+            e.what(),
+            in_size,
+            self->block_size,
+            self->mode);
+    }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the decryption");
+        PyErr_SetString(PyExc_ValueError, "decrypt failed: unknown C++ exception");
     }
 
     PyMem_Free(out);
@@ -334,6 +429,17 @@ static PyObject *decrypt(PyObject *self, PyObject *args)
     {
         hard_key_size = 32;
     }
+    if (validate_key_size(key_size, hard_key_size) < 0)
+        return NULL;
+    if (input_size == 0 || input_size % block_size != 0)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "decrypt input length must be a non-zero multiple of block size %d, got %zd",
+            block_size,
+            input_size);
+        return NULL;
+    }
 
     // set key and iv
     char Key[32] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -352,9 +458,19 @@ static PyObject *decrypt(PyObject *self, PyObject *args)
         rj.Decrypt(input, out, input_size, mode);
         ret = Py_BuildValue("y#", out, input_size);
     }
+    catch (const std::exception &e)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "decrypt failed: %s (input length=%zd, block size=%d, mode=%d)",
+            e.what(),
+            input_size,
+            block_size,
+            mode);
+    }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the decryption");
+        PyErr_SetString(PyExc_ValueError, "decrypt failed: unknown C++ exception");
     }
 
     PyMem_Free(out);
@@ -398,6 +514,17 @@ static PyObject *encrypt(PyObject *self, PyObject *args)
     {
         hard_key_size = 32;
     }
+    if (validate_key_size(key_size, hard_key_size) < 0)
+        return NULL;
+    if (input_size == 0 || input_size % block_size != 0)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "encrypt input length must be a non-zero multiple of block size %d, got %zd",
+            block_size,
+            input_size);
+        return NULL;
+    }
 
     // set key and iv
     char Key[32] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -416,9 +543,19 @@ static PyObject *encrypt(PyObject *self, PyObject *args)
         rj.Encrypt(input, out, input_size, mode);
         ret = Py_BuildValue("y#", out, input_size);
     }
+    catch (const std::exception &e)
+    {
+        PyErr_Format(
+            PyExc_ValueError,
+            "encrypt failed: %s (input length=%zd, block size=%d, mode=%d)",
+            e.what(),
+            input_size,
+            block_size,
+            mode);
+    }
     catch (...)
     {
-        PyErr_SetString(PyExc_ValueError, "unknown error occured during the encryption");
+        PyErr_SetString(PyExc_ValueError, "encrypt failed: unknown C++ exception");
     }
 
     PyMem_Free(out);

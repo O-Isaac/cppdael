@@ -157,6 +157,18 @@ The tests verify encryption and decryption against `py3rijndael` and also
 include timing comparisons between the C++ bindings and the pure-Python
 implementation.
 
+## Troubleshooting
+
+The native bindings raise descriptive `ValueError` messages instead of hiding
+the underlying failure:
+
+- `decrypt input length must be a non-zero multiple of block size N` — the
+  ciphertext length does not match the block size passed to `decrypt` or
+  `Rijndael`. For osu! score data, use a 32-byte block size.
+- `invalid key size` — the key could not be normalized to 16, 24, or 32 bytes.
+- `Rijndael instance is not initialized` — the object was created without a
+  successful `__init__` call.
+
 ## License
 
 Licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).

@@ -121,6 +121,30 @@ def test_unpad_invalid_padding(data):
         unpad(data)
 
 
+def test_decrypt_reports_misaligned_input():
+    with pytest.raises(ValueError, match="non-zero multiple of block size 32"):
+        decrypt(MODE_CBC, 32, key.encode(), iv, cipher[:-1], 32)
+
+
+def test_rijndael_reports_misaligned_input():
+    rj = Rijndael(MODE_CBC, 32, key.encode(), iv)
+    with pytest.raises(ValueError, match="non-zero multiple of block size 32"):
+        rj.decrypt(cipher[:-1])
+
+
+def test_rijndael_block_method_reports_wrong_block_size():
+    rj = Rijndael(MODE_CBC, 32, key.encode(), iv)
+    with pytest.raises(ValueError, match="expects exactly 32 bytes, got 5"):
+        rj.decrypt_block(b"short")
+
+
+def test_invalid_key_size_is_reported():
+    with pytest.raises(ValueError, match="invalid key size"):
+        Rijndael(MODE_CBC, 32, b"short", iv)
+    with pytest.raises(ValueError, match="invalid key size"):
+        decrypt(MODE_CBC, 32, b"short", iv, cipher)
+
+
 if __name__ == "__main__":
     tests = []
     for func in [decrypt_cpp_string, decrypt_cpp_bytes, decrypt_cpp_cls, decrypt_py]:
