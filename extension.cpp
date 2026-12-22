@@ -425,8 +425,88 @@ static PyObject *encrypt(PyObject *self, PyObject *args)
     return ret;
 }
 
+static PyObject *pad(PyObject *self, PyObject *args, PyObject *kwargs)
+{
+    char *data;
+    Py_ssize_t data_size;
+    int block_size = 16;
+    static char *kwlist[] = {(char *)"data", (char *)"block_size", NULL};
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "y#|i", kwlist, &data, &data_size, &block_size))
+        return NULL;
+
+    if (block_size < 1 || block_size > 255)
+    {
+        PyErr_SetString(PyExc_ValueError, "block_size must be between 1 and 255");
+        return NULL;
+    }
+
+    Py_ssize_t padding = block_size - (data_size % block_size);
+    if (data_size > PY_SSIZE_T_MAX - padding)
+    {
+        PyErr_NoMemory();
+        return NULL;
+    }
+
+    PyObject *ret = PyBytes_FromStringAndSize(NULL, data_size + padding);
+    if (ret == NULL)
+        return NULL;
+
+    char *out = PyBytes_AS_STRING(ret);
+    memcpy(out, data, data_size);
+    memset(out + data_size, (int)padding, padding);
+    return ret;
+}
+
+static PyObject *unpad(PyObject *self, PyObject *args, PyObject *kwargs)
+{
+    char *data;
+    Py_ssize_t data_size;
+    int block_size = 16;
+    static char *kwlist[] = {(char *)"data", (char *)"block_size", NULL};
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "y#|i", kwlist, &data, &data_size, &block_size))
+        return NULL;
+
+    if (block_size < 1 || block_size > 255)
+    {
+        PyErr_SetString(PyExc_ValueError, "block_size must be between 1 and 255");
+        return NULL;
+    }
+    if (data_size == 0 || data_size % block_size != 0)
+    {
+        PyErr_SetString(PyExc_ValueError, "data length must be a non-zero multiple of block_size");
+        return NULL;
+    }
+
+    unsigned char padding = (unsigned char)data[data_size - 1];
+    if (padding < 1 || padding > block_size || padding > data_size)
+    {
+        PyErr_SetString(PyExc_ValueError, "invalid PKCS#7 padding");
+        return NULL;
+    }
+    for (Py_ssize_t i = data_size - padding; i < data_size; i++)
+    {
+        if ((unsigned char)data[i] != padding)
+        {
+            PyErr_SetString(PyExc_ValueError, "invalid PKCS#7 padding");
+            return NULL;
+        }
+    }
+
+    return PyBytes_FromStringAndSize(data, data_size - padding);
+}
+
 // Exported methods are collected in a table
 static struct PyMethodDef method_table[] = {
+    {"pad",
+     (PyCFunction)(void (*)(void))pad,
+     METH_VARARGS | METH_KEYWORDS,
+     "pad(data, block_size=16) -> bytes\n\nPad data using PKCS#7 padding."},
+    {"unpad",
+     (PyCFunction)(void (*)(void))unpad,
+     METH_VARARGS | METH_KEYWORDS,
+     "unpad(data, block_size=16) -> bytes\n\nRemove and validate PKCS#7 padding."},
     {"encrypt_string",
      (PyCFunction)encrypt_string,
      METH_VARARGS,

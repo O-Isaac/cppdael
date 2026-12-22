@@ -29,6 +29,7 @@ by [O-Isaac](https://github.com/O-Isaac).
 - Supports 128, 192, and 256-bit keys.
 - High-level string helpers (`encrypt_string` / `decrypt_string`) and a
   lower-level `Rijndael` API.
+- PKCS#7 padding helpers (`pad` / `unpad`).
 - Native C++ implementation for low overhead and high throughput.
 - Type hints included via `py.typed`.
 
@@ -123,6 +124,25 @@ recovered = Rijndael(MODE_CBC, 32, key, iv).decrypt(cipher_text)
 
 assert recovered == plain_text
 ```
+
+### PKCS#7 padding
+
+Use `pad` and `unpad` to prepare block-aligned data or remove PKCS#7 padding
+after decryption:
+
+```python
+from cppdael import pad, unpad
+
+padded = pad(b"hello")          # 16 bytes by default
+assert unpad(padded) == b"hello"
+
+padded = pad(b"hello", 32)      # custom block size
+assert unpad(padded, 32) == b"hello"
+```
+
+`pad` always adds between 1 and `block_size` padding bytes, including a full
+block when the input is already aligned. `unpad` raises `ValueError` when the
+data is not block-aligned or the padding is invalid.
 
 ## Testing
 

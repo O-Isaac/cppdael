@@ -1,7 +1,17 @@
 from base64 import b64decode
 from py3rijndael import RijndaelCbc, ZeroPadding
+import pytest
 
-from cppdael import encrypt, decrypt, encrypt_string, decrypt_string, Rijndael, MODE_CBC
+from cppdael import (
+    encrypt,
+    decrypt,
+    encrypt_string,
+    decrypt_string,
+    pad,
+    unpad,
+    Rijndael,
+    MODE_CBC,
+)
 import timeit
 
 RUN_COUNT = 1000  # how many times it should run the func to get an accurate average
@@ -57,6 +67,59 @@ for func in [decrypt_cpp_string, decrypt_cpp_bytes, decrypt_cpp_cls, decrypt_py]
 
 for func in [encrypt_cpp_string, encrypt_cpp_bytes, encrypt_cpp_cls]:
     globals()[f"test_{func.__name__}"] = _make_test(func, cipher)
+
+
+def test_pad_default():
+    assert pad(b"") == b"\x10" * 16
+    assert pad(b"hello") == b"hello" + b"\x0b" * 11
+    assert pad(b"0123456789abcdef") == b"0123456789abcdef" + b"\x10" * 16
+
+
+def test_unpad_default():
+    assert unpad(pad(b"")) == b""
+    assert unpad(pad(b"hello")) == b"hello"
+    assert unpad(pad(b"0123456789abcdef")) == b"0123456789abcdef"
+
+
+def test_pad_unpad_block_size():
+    for block_size in (16, 24, 32):
+        for data in (b"", b"a", b"a" * block_size, b"a" * (block_size + 1)):
+            padded = pad(data, block_size)
+            assert len(padded) % block_size == 0
+            assert len(padded) > len(data)
+            assert unpad(padded, block_size) == data
+
+
+def test_pad_unpad_keywords():
+    assert pad(b"hello", block_size=8) == b"hello" + b"\x03" * 3
+    assert unpad(b"hello" + b"\x03" * 3, block_size=8) == b"hello"
+
+
+@pytest.mark.parametrize("block_size", [0, 256])
+def test_pad_invalid_block_size(block_size):
+    with pytest.raises(ValueError):
+        pad(b"data", block_size)
+
+
+@pytest.mark.parametrize("block_size", [0, 256])
+def test_unpad_invalid_block_size(block_size):
+    with pytest.raises(ValueError):
+        unpad(b"data", block_size)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"short",
+        b"0123456789abcde\x02",
+        b"0123456789abcde\x11",
+    ],
+)
+def test_unpad_invalid_padding(data):
+    with pytest.raises(ValueError):
+        unpad(data)
+
 
 if __name__ == "__main__":
     tests = []

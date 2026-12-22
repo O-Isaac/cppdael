@@ -1,4 +1,6 @@
 from .cppdael import (
+    pad,
+    unpad,
     encrypt_string,
     decrypt_string,
     decrypt,
@@ -10,6 +12,8 @@ from .cppdael import (
 )
 
 __all__ = [
+    "pad",
+    "unpad",
     "encrypt_string",
     "decrypt_string",
     "decrypt",
