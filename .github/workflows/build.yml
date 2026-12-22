@@ -69,6 +69,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -83,6 +85,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: cppdael_ng ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: .github/RELEASE_NOTES.md
           files: release-assets/*
           fail_on_unmatched_files: true
